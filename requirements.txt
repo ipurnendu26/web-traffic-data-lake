@@ -1,2 +1,10 @@
+# Local development and synthetic-data generation
 pandas==2.2.0
 numpy==1.26.4
+
+# Local Spark validation. AWS Glue supplies its own compatible runtime.
+pyspark==3.5.1
+
+# Quality checks
+pytest==8.3.5
+ruff==0.9.10
