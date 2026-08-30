@@ -1,102 +1,125 @@
-# Serverless Web Traffic Data Lake & Security Governance Platform 📌
+# Serverless Web Traffic Data Lake and Governance Platform
 
-## Project Overview
+An end-to-end AWS data engineering project that transforms raw web-server logs into partitioned, queryable Parquet datasets while demonstrating data quality, access control, analytics, and operational monitoring.
 
-This project demonstrates the end-to-end implementation of a Modern Data Lake Architecture on AWS. It transforms raw, unstructured web server logs into structured, queryable business intelligence while enforcing Fine-Grained Access Control (FGAC) for data privacy.
+## Business problem
 
-The architecture follows the **Medallion Architecture** (Raw → Curated) and utilizes a fully serverless stack to minimize operational overhead and maximize scalability.
+Raw application logs are inexpensive to collect but difficult to analyze reliably. They commonly contain inconsistent timestamps, malformed status codes, invalid response times, mixed casing, and sensitive identifiers. This project implements a serverless pipeline that cleans those records and exposes governed analytical data for operational and business reporting.
 
-## 🏗️ Architecture
+## Architecture
 
-- **Storage**: Amazon S3 (Raw and Curated layers)
-- **Orchestration & ETL**: AWS Glue (PySpark) for data cleaning, normalization, and partitioning
-- **Metadata Management**: AWS Glue Data Catalog
-- **Security & Governance**: AWS Lake Formation (Data Cell Access Control)
-- **Analytics**: Amazon Athena (SQL)
-- **Monitoring**: Amazon CloudWatch (Logs & Metrics)
-- **Visualization**: Microsoft Excel / Amazon QuickSight
+```text
+Synthetic web logs
+    -> Amazon S3 raw zone
+    -> AWS Glue Data Catalog
+    -> AWS Glue / PySpark transformation
+    -> S3 curated Parquet partitions
+    -> Amazon Athena SQL
+    -> QuickSight or downstream BI tools
 
-## 🚀 Key Features
-
-### 1. Automated ETL Pipeline (PySpark)
-
-The Glue ETL job performs the following transformations:
-
-- **Data Cleaning**: Filters malformed HTTP status codes and negative response times
-- **Normalization**: Standardizes timestamps, trims whitespace, and converts URLs to lower-case
-- **Schema Enrichment**: Derives `status_class` (2xx, 4xx, 5xx) and `response_bucket` (FAST, MEDIUM, SLOW) for enhanced analytical depth
-- **Performance Optimization**: Data is converted from CSV to Snappy-compressed Parquet and partitioned by year/month/day to reduce Athena query costs
-
-### 2. Advanced Security & PII Masking
-
-Implemented Data Cell Access Control (DCAC) via AWS Lake Formation. This ensures that:
-
-- **Administrators** see the full dataset
-- **Product Analysts** are restricted by a Data Filter that masks sensitive PII columns (`user_id`, `session_id`) while maintaining access to non-sensitive analytical fields
-
-### 3. Operational Monitoring
-
-Integrated CloudWatch for proactive system health tracking, including:
-
-- **Job Metrics**: Tracking `total_input_rows` vs. `total_output_rows`
-- **Alarms**: Configured SNS notifications for failed ETL job runs
-
-## 📊 Business Insights
-
-Based on the analysis of 1,000+ generated log entries, the following insights were derived:
-
-- **Data Integrity**: Successfully processed 1,005 logs with a 99.6% quality score (4 rows dropped due to malformation)
-- **System Reliability**: Detected a server error rate (5xx) of 4.4% during peak traffic periods
-  
-  $$\text{Error Rate} = \left( \frac{\sum \text{5xx Errors}}{\text{Total Requests}} \right) \times 100$$
-
-- **Performance**: ~65% of requests were categorized as "SLOW," indicating a potential bottleneck in the simulated application backend
-- **Traffic Peak**: Identified peak user activity at 12:00 PM on May 2nd, 2026
-
-## 📂 Repository Structure
-
+Governance: AWS Lake Formation
+Monitoring: Amazon CloudWatch and SNS
 ```
-web-traffic-data-lake/
-├── data/
-│   ├── raw/
-│   │   └── messy_logs_batch1.csv
+
+## Engineering highlights
+
+- Cleans malformed status codes and invalid response times
+- Normalizes timestamps, URLs, country codes, and device types
+- Derives status and latency categories
+- Converts CSV records to Snappy-compressed Parquet
+- Partitions curated data by year, month, and day
+- Provides reusable Athena DDL and analytical SQL
+- Demonstrates Lake Formation data filters for sensitive identifiers
+- Includes CloudWatch-oriented input/output metrics
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Storage | Amazon S3 |
+| Processing | AWS Glue, PySpark |
+| Catalog | AWS Glue Data Catalog |
+| Governance | AWS Lake Formation |
+| Analytics | Amazon Athena, SQL |
+| Monitoring | Amazon CloudWatch, SNS |
+| Visualization | Amazon QuickSight or Excel |
+| Local data generation | Python, Pandas, NumPy |
+
+## Repository structure
+
+```text
+.
+├── data/                         # Sample or locally generated data
+├── docs/screenshots/             # Deployment and result evidence
 ├── scripts/
-│   ├── generate_logs.py              # Script to generate messy synthetic logs
-│   └── web_logs_curator.py           # PySpark ETL script for AWS Glue
+│   ├── generate_logs.py          # Reproducible synthetic log generator
+│   └── web_logs_curator.py       # AWS Glue PySpark transformation
 ├── sql/
-│   ├── 01_ddl_setup.sql             # DDL for database setup
-│   └── 02_analytics.sql             # Analytical queries
+│   ├── 01_ddl_setup.sql          # Athena database/table setup
+│   └── 02_analytics.sql          # Analytical queries
+├── Project_FinalReport_A20576257.pdf
 ├── requirements.txt
 └── README.md
 ```
 
-## 🛠️ How to Deploy
+## Local validation
 
-### Local Setup
+Create a virtual environment and install the local development dependencies:
 
-1. Create and activate a virtual environment
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Generate synthetic raw logs:
-   ```bash
-   python scripts/generate_logs.py --rows 200000
-   ```
+```bash
+python -m venv .venv
+source .venv/bin/activate        # macOS/Linux
+# .venv\Scripts\Activate.ps1   # Windows PowerShell
+pip install -r requirements.txt
+```
 
-### AWS Flow (Glue + Athena)
+Generate the deterministic sample dataset:
 
-1. **Ingestion**: Upload `messy_logs_batch1.csv` to your S3 raw bucket
-2. **Discovery**: Run the AWS Glue Crawler to populate the `web_traffic_raw_db`
-3. **Transformation**: Run `glue_etl_job.py` in AWS Glue, passing the bucket name as a parameter:
-   - `--INPUT_PATH s3://YOUR_BUCKET/raw/`
-   - `--OUTPUT_PATH s3://YOUR_BUCKET/curated/`
-4. **Governance**: Configure Lake Formation Data Filters to mask PII for restricted IAM roles
-5. **Analytics**: Execute `athena_queries.sql` to generate curated views and export results for visualization
+```bash
+python scripts/generate_logs.py
+```
 
-## 📋 Notes
+The generator uses a fixed random seed so results can be reproduced. AWS Glue libraries are provided by the managed Glue runtime and are not installed from this requirements file.
 
-- Replace `YOUR_BUCKET` with your real S3 bucket name in SQL and Glue job arguments
-- `data/raw/messy_logs_batch1.csv` is ignored in Git to keep the repository lightweight
-- Ensure proper IAM roles are configured for Glue, Athena, and Lake Formation services
+## AWS deployment flow
 
+1. Upload the generated CSV file to an S3 raw-zone prefix.
+2. Run a Glue crawler or define the schema using `sql/01_ddl_setup.sql`.
+3. Configure an AWS Glue job with `scripts/web_logs_curator.py`.
+4. Supply the required Glue arguments:
+   - `--JOB_NAME`
+   - `--BUCKET_NAME`
+5. Run the transformation and verify curated Parquet partitions.
+6. Execute `sql/02_analytics.sql` in Athena.
+7. Apply Lake Formation permissions and data filters for restricted roles.
+8. Configure CloudWatch alarms and SNS notifications for failed jobs.
+
+## Demonstration results
+
+The included deterministic sample contains 1,005 records, including deliberately malformed rows for pipeline validation. The project report documents the resulting quality checks, latency categories, status-code analysis, and security configuration.
+
+These figures describe synthetic demonstration data and should not be interpreted as production workload benchmarks.
+
+## Data governance
+
+The design separates raw and curated storage and demonstrates restricted access to identifiers such as `user_id` and `session_id`. Production deployments should additionally include encryption, least-privilege IAM policies, retention rules, audit logging, and infrastructure-as-code review.
+
+## Current limitations
+
+- AWS resources are currently configured manually rather than through Terraform or CloudFormation.
+- The included dataset is synthetic.
+- Glue transformations require an AWS Glue-compatible runtime for full execution.
+- Automated infrastructure and integration tests are planned.
+
+## Roadmap
+
+- Add Terraform modules for S3, Glue, Athena, Lake Formation, CloudWatch, and IAM
+- Add PySpark transformation tests with fixture data
+- Add data-quality thresholds and failure handling
+- Add cost and partition-pruning benchmarks
+- Publish sanitized architecture and query-result screenshots
+
+## Author
+
+**Purnendu Kale**  
+[LinkedIn](https://www.linkedin.com/in/purnendukale/) · [GitHub](https://github.com/ipurnendu26)
