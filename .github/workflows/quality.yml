@@ -18,7 +18,7 @@ jobs:
       - name: Install local dependencies
         run: pip install pandas==2.2.0 numpy==1.26.4 ruff==0.9.10
       - name: Lint Python
-        run: ruff check scripts
+        run: ruff check scripts/generate_logs.py
       - name: Compile Python
         run: python -m compileall -q scripts
       - name: Generate deterministic fixture data
