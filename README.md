@@ -1,102 +1,62 @@
-# Serverless Web Traffic Data Lake & Security Governance Platform 📌
+# Serverless Web Traffic Data Lake
 
-## Project Overview
+An AWS data-engineering project that converts deliberately messy web logs into governed, partitioned analytics data. It demonstrates reproducible data generation, PySpark transformation in AWS Glue, Parquet optimization, Athena SQL and Lake Formation access controls.
 
-This project demonstrates the end-to-end implementation of a Modern Data Lake Architecture on AWS. It transforms raw, unstructured web server logs into structured, queryable business intelligence while enforcing Fine-Grained Access Control (FGAC) for data privacy.
+## System design
 
-The architecture follows the **Medallion Architecture** (Raw → Curated) and utilizes a fully serverless stack to minimize operational overhead and maximize scalability.
+Synthetic CSV logs → S3 raw zone → Glue crawler → PySpark curation → partitioned Parquet → Athena analytics and Lake Formation controls.
 
-## 🏗️ Architecture
+The repository contains implementation scripts and screenshots from a project deployment. Cloud resources are not provisioned automatically; account-specific IAM, S3, Glue, Lake Formation and monitoring configuration must be created in the target AWS account.
 
-- **Storage**: Amazon S3 (Raw and Curated layers)
-- **Orchestration & ETL**: AWS Glue (PySpark) for data cleaning, normalization, and partitioning
-- **Metadata Management**: AWS Glue Data Catalog
-- **Security & Governance**: AWS Lake Formation (Data Cell Access Control)
-- **Analytics**: Amazon Athena (SQL)
-- **Monitoring**: Amazon CloudWatch (Logs & Metrics)
-- **Visualization**: Microsoft Excel / Amazon QuickSight
+## Pipeline behavior
 
-## 🚀 Key Features
+- rejects invalid HTTP status values and negative or extreme response times;
+- normalizes timestamps, countries, device types and URL paths;
+- derives status classes and response-time buckets;
+- writes Snappy-compressed Parquet partitioned by year, month and day;
+- records input, output and dropped-row metrics;
+- supports Athena queries for traffic, errors, latency and popular pages.
 
-### 1. Automated ETL Pipeline (PySpark)
+## Reproduce the input data
 
-The Glue ETL job performs the following transformations:
+    python -m venv .venv
+    source .venv/bin/activate
+    pip install -r requirements-dev.txt
+    python scripts/generate_logs.py --rows 200000 --seed 42
+    pytest -q
 
-- **Data Cleaning**: Filters malformed HTTP status codes and negative response times
-- **Normalization**: Standardizes timestamps, trims whitespace, and converts URLs to lower-case
-- **Schema Enrichment**: Derives `status_class` (2xx, 4xx, 5xx) and `response_bucket` (FAST, MEDIUM, SLOW) for enhanced analytical depth
-- **Performance Optimization**: Data is converted from CSV to Snappy-compressed Parquet and partitioned by year/month/day to reduce Athena query costs
+On Windows, activate with .venv\Scripts\activate. The default output is data/raw/messy_logs_batch1.csv. Five deliberate quality cases are added to the requested valid-row count.
 
-### 2. Advanced Security & PII Masking
+## Deploy the AWS portion
 
-Implemented Data Cell Access Control (DCAC) via AWS Lake Formation. This ensures that:
+1. Upload the generated CSV to the raw S3 prefix.
+2. Configure a Glue crawler for database web_traffic_raw_db and table web_logs.
+3. Run scripts/web_logs_curator.py as an AWS Glue job with JOB_NAME and BUCKET_NAME arguments.
+4. Replace the bucket placeholder in sql/01_ddl_setup.sql, run the DDL in Athena and repair partitions.
+5. Run sql/02_analytics.sql.
+6. Apply Lake Formation column filters for user_id and session_id where restricted analyst access is required.
 
-- **Administrators** see the full dataset
-- **Product Analysts** are restricted by a Data Filter that masks sensitive PII columns (`user_id`, `session_id`) while maintaining access to non-sensitive analytical fields
+## Evidence and sample findings
 
-### 3. Operational Monitoring
+The included screenshots document Glue execution, catalog updates, Lake Formation permissions and Athena query results. A recorded 1,005-row demonstration retained 1,001 rows after validation, a **99.6% acceptance rate**. These figures describe that reproducible synthetic demonstration, not production traffic.
 
-Integrated CloudWatch for proactive system health tracking, including:
+![Glue ETL job](docs/screenshots/ETLJobRun_Updated.png)
+![Athena analytics](docs/screenshots/Athena_queries_updates.png)
 
-- **Job Metrics**: Tracking `total_input_rows` vs. `total_output_rows`
-- **Alarms**: Configured SNS notifications for failed ETL job runs
+## Repository layout
 
-## 📊 Business Insights
+- scripts/generate_logs.py — parameterized synthetic-data generator
+- scripts/web_logs_curator.py — AWS Glue/PySpark transformation job
+- sql/01_ddl_setup.sql — Athena external-table setup
+- sql/02_analytics.sql — analytical queries
+- data/ — small reproducible samples
+- docs/screenshots/ — deployment evidence
+- Project_FinalReport_A20576257.pdf — project report
 
-Based on the analysis of 1,000+ generated log entries, the following insights were derived:
+## Limitations
 
-- **Data Integrity**: Successfully processed 1,005 logs with a 99.6% quality score (4 rows dropped due to malformation)
-- **System Reliability**: Detected a server error rate (5xx) of 4.4% during peak traffic periods
-  
-  $$\text{Error Rate} = \left( \frac{\sum \text{5xx Errors}}{\text{Total Requests}} \right) \times 100$$
+The source data is synthetic. Infrastructure-as-code, automated AWS deployment and cost benchmarking are outside the current scope. Lake Formation and CloudWatch behavior depends on account configuration not stored in this repository.
 
-- **Performance**: ~65% of requests were categorized as "SLOW," indicating a potential bottleneck in the simulated application backend
-- **Traffic Peak**: Identified peak user activity at 12:00 PM on May 2nd, 2026
+## License
 
-## 📂 Repository Structure
-
-```
-web-traffic-data-lake/
-├── data/
-│   ├── raw/
-│   │   └── messy_logs_batch1.csv
-├── scripts/
-│   ├── generate_logs.py              # Script to generate messy synthetic logs
-│   └── web_logs_curator.py           # PySpark ETL script for AWS Glue
-├── sql/
-│   ├── 01_ddl_setup.sql             # DDL for database setup
-│   └── 02_analytics.sql             # Analytical queries
-├── requirements.txt
-└── README.md
-```
-
-## 🛠️ How to Deploy
-
-### Local Setup
-
-1. Create and activate a virtual environment
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Generate synthetic raw logs:
-   ```bash
-   python scripts/generate_logs.py --rows 200000
-   ```
-
-### AWS Flow (Glue + Athena)
-
-1. **Ingestion**: Upload `messy_logs_batch1.csv` to your S3 raw bucket
-2. **Discovery**: Run the AWS Glue Crawler to populate the `web_traffic_raw_db`
-3. **Transformation**: Run `glue_etl_job.py` in AWS Glue, passing the bucket name as a parameter:
-   - `--INPUT_PATH s3://YOUR_BUCKET/raw/`
-   - `--OUTPUT_PATH s3://YOUR_BUCKET/curated/`
-4. **Governance**: Configure Lake Formation Data Filters to mask PII for restricted IAM roles
-5. **Analytics**: Execute `athena_queries.sql` to generate curated views and export results for visualization
-
-## 📋 Notes
-
-- Replace `YOUR_BUCKET` with your real S3 bucket name in SQL and Glue job arguments
-- `data/raw/messy_logs_batch1.csv` is ignored in Git to keep the repository lightweight
-- Ensure proper IAM roles are configured for Glue, Athena, and Lake Formation services
-
+MIT
